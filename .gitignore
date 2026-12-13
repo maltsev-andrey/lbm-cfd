@@ -1,0 +1,20 @@
+# run artifacts
+runs/
+frames/
+frames_png/
+*.bin
+*.npz
+*.csv
+
+# binaries
+src/lbm_solver
+src/lbm_solver_cpu
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# tracked exceptions: figures and the hero media live in docs/figures
+!docs/figures/*
