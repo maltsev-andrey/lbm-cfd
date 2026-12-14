@@ -125,19 +125,37 @@ class LBM2D:
             post = self.f[i] - (self.f[i] - feq[i]) * inv_tau + Fi
             self.f[i] = np.where(fluid, post, self.f[i])
 
-        # 2. streaming (periodic; axis 0 = y, axis 1 = x)
+        # 2. streaming fused with half-way bounce-back (pull form).
+        #    For each node and direction i the source is x - c_i; if that
+        #    source is solid, the incoming population is the node's own
+        #    post-collision f_opp reflected at the wall half-link, with
+        #    the Ladd moving-wall term using the wall velocity stored at
+        #    the solid source node:
+        #      f_i(x, t+1) = f*_opp(i)(x, t) + 6 w_i rho0 (c_i . u_w(src))
+        #    The same rule is applied at every node (solid included) so
+        #    the update stays branch-uniform for the CUDA bit-identity
+        #    contract; populations stored at solid nodes never feed back
+        #    into the fluid.
+        fpost = self.f
+        fnew = np.empty_like(fpost)
+        fnew[0] = fpost[0]
+        has_solid = self.solid.any()
         for i in range(1, 9):
-            self.f[i] = np.roll(self.f[i], shift=(CY[i], CX[i]), axis=(0, 1))
-
-        # 3. bounce-back at solid nodes (full-way, Ladd moving-wall term)
-        solid = self.solid
-        if solid.any():
-            arrived = self.f[:, solid].copy()
-            uwx = self.wall_ux[solid]
-            uwy = self.wall_uy[solid]
-            for i in range(1, 9):
-                corr = 6.0 * W[i] * self.rho0 * (CX[i] * uwx + CY[i] * uwy)
-                self.f[OPP[i]][solid] = arrived[i] - corr
+            shifted = np.roll(fpost[i], shift=(CY[i], CX[i]), axis=(0, 1))
+            if has_solid:
+                src_solid = np.roll(self.solid, shift=(CY[i], CX[i]),
+                                    axis=(0, 1))
+                uwx_s = np.roll(self.wall_ux, shift=(CY[i], CX[i]),
+                                axis=(0, 1))
+                uwy_s = np.roll(self.wall_uy, shift=(CY[i], CX[i]),
+                                axis=(0, 1))
+                corr = 6.0 * W[i] * self.rho0 * (CX[i] * uwx_s
+                                                 + CY[i] * uwy_s)
+                fnew[i] = np.where(src_solid, fpost[OPP[i]] + corr,
+                                   shifted)
+            else:
+                fnew[i] = shifted
+        self.f = fnew
 
         # 4. open boundaries in x: Zou/He velocity inlet at x=0 (unknowns
         #    f1,f5,f8 reconstructed for u=(u_in,0)), first-order outflow
