@@ -5,7 +5,7 @@
 ![CUDA](https://img.shields.io/badge/CUDA-12.4-76B900?logo=nvidia)
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![Precision](https://img.shields.io/badge/fp64-bit--identical_GPU%2FCPU-blue)
-![Performance](https://img.shields.io/badge/Tesla_V100-962_MLUPS_fp64-orange)
+![Performance](https://img.shields.io/badge/Tesla_V100-2.6_GLUPS_fp64-orange)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ![Karman vortex street](docs/figures/vortex_vorticity.gif)
@@ -19,7 +19,8 @@
 | **Bit-identity contract** | the CUDA binary (fp64, `-fmad=false`) reproduces the NumPy reference solver exactly — max abs diff **0.0** across 7 test cases, open boundaries included |
 | **Ghia 1982 benchmark** | lid-driven cavity at Re 100/400/1000: centerline profiles within **0.9%** of the canonical tables (tolerance 3%) |
 | **Strouhal validation** | cylinder at Re = 100: **St = 0.172** vs 0.165 unbounded reference (Fey et al. 1998), grid-consistent at D = 16 and D = 40 |
-| **Performance** | **962 MLUPS** fp64 on a Tesla V100 with naive three-kernel code — ~280x the NumPy reference; optimization chapter in progress |
+| **Verified order of convergence** | second order in the bulk (Taylor-Green p = 2.00) and on straight walls (Poiseuille p = 2.00), with the cavity's observed p ~ 1 traced to the benchmark's corner singularity by six controlled series — see the [verification report](docs/verification.md) |
+| **Performance** | **2.6 GLUPS** fp64 on a Tesla V100 (~87% of theoretical memory bandwidth) with a fused two-kernel scheme — optimization chapter in progress |
 | **One source, two builds** | `solver.cu` compiles with nvcc (GPU) and g++ (serial CPU) from the same cell functions, so the port logic is verifiable without a GPU |
 | **Found a 1982 misprint** | the solver independently confirms the documented outlier in Ghia's Table II (Re 400, x = 0.9063) |
 
@@ -41,7 +42,7 @@
 ## Physics and numerics
 
 D2Q9 lattice, BGK (single relaxation time) collision, lattice units with
-cs² = 1/3 and ν = cs²(τ − ½). Walls are full-way bounce-back with the
+cs² = 1/3 and ν = cs²(τ − ½). Walls are half-way bounce-back (fused into streaming) with the
 no-slip plane at half-link; moving walls use the Ladd momentum correction;
 body forces use the Guo (2002) forcing scheme; open domains use a Zou/He
 velocity inlet and a first-order outflow. Everything is fp64.
@@ -126,12 +127,17 @@ same source, then on the V100.
 |---|---|---|
 | NumPy reference | 1 CPU core | ~3 |
 | Serial C++ (same source as CUDA) | 1 CPU core | ~19 |
-| CUDA, naive 3-kernel | Tesla V100 16GB | **962** |
+| CUDA, fused collide + stream/BB (2 kernels) | Tesla V100 16GB | **2078 / 2526 / 2651** at D = 20/40/80 |
 
-962 MLUPS is roughly a third of the V100's memory bandwidth with the
-unfused collide / stream / bounce scheme. A dedicated benchmark chapter
-(kernel fusion, fp32, P100 vs V100, roofline analysis) is the next
-milestone — see [Roadmap](#roadmap).
+2.65 GLUPS corresponds to ~87% of the V100's theoretical memory
+bandwidth at ~290 bytes per cell-update — the two-kernel fp64 scheme is
+close to bandwidth-saturated, and the MLUPS growth with grid size is
+the usual saturation curve. (An earlier figure of 962 MLUPS quoted
+during development was end-to-end wall time including ~30 s of video
+frame writes to network storage; compute-only throughput is reported
+here.) A dedicated benchmark chapter (full kernel fusion, fp32,
+P100 vs V100, Nsight profiling, energy) is the next milestone — see
+[Roadmap](#roadmap).
 
 ## Reproducing the results
 
@@ -177,9 +183,12 @@ runs/       (gitignored) run directories, frames, binaries
 
 ## Roadmap
 
+- [x] Scientific verification report: order-of-convergence studies with
+      controlled error sources, St bias budget —
+      [docs/verification.md](docs/verification.md)
+- [ ] Benchmark chapter: full kernel fusion, fp32 build, P100 vs V100,
+      Nsight profiling, energy efficiency
 - [ ] D3Q19 extension: 3D lid-driven cavity validation
-- [ ] Benchmark chapter: fused collide-stream, fp32 build, P100 vs V100,
-      roofline analysis
 - [ ] v1.0 release
 
 ## References
