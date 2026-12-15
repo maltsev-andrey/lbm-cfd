@@ -21,7 +21,9 @@ Against the project's starting points: 9.25 GLUPS is ~3100x the NumPy
 reference (3 MLUPS) and ~490x the serial C++ build (19 MLUPS) on one
 CPU core.
 
-*(figure: perf_sweep.png - grid-size sweep, all variants)*
+![Grid-size sweep: all variants and precisions, Tesla V100, PL 250 W](figures/performance/perf_sweep.png)
+
+*Grid-size sweep: all variants and precisions, Tesla V100, PL 250 W.*
 
 ## 1. Measurement methodology
 
@@ -105,7 +107,9 @@ Fused kernel, 2048^2, power limit swept 125-250 W
 | 225 W | 2.95 (100%) | 62.7 | 9.25 (100%) | 24.2 |
 | 250 W | 2.95 (100%) | 63.3 | 9.25 (100%) | 25.0 |
 
-*(figure: perf_power.png - throughput and energy vs power limit)*
+![Power-limit study: throughput and energy per update, fused kernel, 2048x2048](figures/performance/perf_power.png)
+
+*Power-limit study: throughput and energy per update, fused kernel, 2048x2048.*
 
 Conclusions:
 

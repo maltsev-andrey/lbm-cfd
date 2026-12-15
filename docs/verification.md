@@ -55,7 +55,11 @@ at a probe, against nominal nu = 0.1 (tau = 0.8).
 At fixed u0 the spatial error falls as 1/N^2 until the
 O(Ma^2) compressibility error, constant across grids, takes over - the
 error *rises* again at N = 256. Diffusive scaling removes the floor and
-exposes clean second order. *(figure: tg_order.png)*
+exposes clean second order.
+
+![Taylor-Green effective-viscosity convergence: acoustic vs diffusive scaling](figures/verification/tg_order.png)
+
+*Taylor-Green effective-viscosity convergence: acoustic vs diffusive scaling.*
 
 ## 3. Poiseuille: straight-wall order
 
@@ -97,7 +101,11 @@ Note these are true profile extrema (parabola-refined), not values
 sampled at Ghia's fixed grid points, so they are not directly
 comparable to Table I/II entries; the Ghia comparison of the solver
 lives in the phase 2 suite (max deviation 0.9% of U_lid, all cases
-PASS). *(figure: cavity_convergence.png)*
+PASS).
+
+![Cavity Re=100: centerline profiles across grids vs Ghia points](figures/verification/cavity_convergence.png)
+
+*Cavity Re=100: centerline profiles across grids vs Ghia points.*
 
 ## 5. Cylinder: St grid convergence and bias budget
 
