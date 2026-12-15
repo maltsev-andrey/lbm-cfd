@@ -14,10 +14,9 @@
  *
  * Update order per step, mirroring lbm_ref.py exactly:
  *   1. collide (fluid nodes only, Guo forcing)
- *   2. stream fused with half-way bounce-back (pull; a population whose
- *      source node is solid is replaced by the node's own reflected
- *      post-collision population, with the Ladd moving-wall term)
- *   3. if bc_x=1: Zou/He velocity inlet at x=0, outflow at x=nx-1
+ *   2. stream  (periodic pull: fdst[i](x) = fsrc[i](x - c_i))
+ *   3. bounce-back at solid nodes (full-way, Ladd moving-wall term)
+ *   4. if bc_x=1: Zou/He velocity inlet at x=0, outflow at x=nx-1
  *
  * Diagnostics (do not touch the state, excluded from the contract):
  *   - probes: every probe_every steps, (rho,ux,uy) at given points
@@ -106,34 +105,15 @@ FN void cell_collide(double fr[9], double inv_tau, double pref,
     }
 }
 
-/* Streaming with fused half-way bounce-back for one node (pull form).
- * For direction i the source is (x - c_i, y - c_i); if that node is
- * solid, the incoming population is this node's own post-collision
- * f_opp(i) reflected at the half-link, with the Ladd moving-wall term
- * evaluated with the wall velocity stored at the solid source node:
- *   f_i(x, t+1) = f*_opp(i)(x, t) + 6 w_i rho0 (c_i . u_w(src))
- * Applied uniformly at every node (solid included) to mirror
- * lbm_ref.py exactly. */
-FN void cell_stream_bb(const double *fsrc, double *fdst, long idx,
-                       int x, int y, int nx, int ny, long n,
-                       const unsigned char *solid,
-                       const double *uwx, const double *uwy, double rho0)
+/* Full-way bounce-back with Ladd correction on one solid cell. */
+FN void cell_bounce(double fr[9], double out[9], double wx, double wy,
+                    double rho0)
 {
-    fdst[0 * n + idx] = fsrc[0 * n + idx];
+    out[0] = fr[0];
     for (int i = 1; i < 9; i++) {
-        int xs = x - c_cx[i];
-        int ys = y - c_cy[i];
-        if (xs < 0) xs += nx; else if (xs >= nx) xs -= nx;
-        if (ys < 0) ys += ny; else if (ys >= ny) ys -= ny;
-        long sidx = (long)ys * nx + xs;
-        if (solid[sidx]) {
-            double corr = 6.0 * c_w[i] * rho0
-                          * ((double)c_cx[i] * uwx[sidx]
-                             + (double)c_cy[i] * uwy[sidx]);
-            fdst[i * n + idx] = fsrc[c_opp[i] * n + idx] + corr;
-        } else {
-            fdst[i * n + idx] = fsrc[i * n + sidx];
-        }
+        double corr = 6.0 * c_w[i] * rho0
+                      * ((double)c_cx[i] * wx + (double)c_cy[i] * wy);
+        out[c_opp[i]] = fr[i] - corr;
     }
 }
 
@@ -185,17 +165,34 @@ __global__ void k_collide(double *f, const unsigned char *solid,
     for (int i = 0; i < 9; i++) f[i * n + idx] = fr[i];
 }
 
-__global__ void k_stream_bb(const double *fsrc, double *fdst,
-                            const unsigned char *solid,
-                            const double *uwx, const double *uwy,
-                            int nx, int ny, double rho0)
+__global__ void k_stream(const double *fsrc, double *fdst, int nx, int ny)
 {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= nx || y >= ny) return;
     long n = (long)nx * ny, idx = (long)y * nx + x;
-    cell_stream_bb(fsrc, fdst, idx, x, y, nx, ny, n,
-                   solid, uwx, uwy, rho0);
+    for (int i = 0; i < 9; i++) {
+        int xs = x - c_cx[i];
+        int ys = y - c_cy[i];
+        if (xs < 0) xs += nx; else if (xs >= nx) xs -= nx;
+        if (ys < 0) ys += ny; else if (ys >= ny) ys -= ny;
+        fdst[i * n + idx] = fsrc[i * n + (long)ys * nx + xs];
+    }
+}
+
+__global__ void k_bounce(double *f, const unsigned char *solid,
+                         const double *uwx, const double *uwy,
+                         int nx, int ny, double rho0)
+{
+    int x = blockIdx.x * blockDim.x + threadIdx.x;
+    int y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= nx || y >= ny) return;
+    long n = (long)nx * ny, idx = (long)y * nx + x;
+    if (!solid[idx]) return;
+    double fr[9], out[9];
+    for (int i = 0; i < 9; i++) fr[i] = f[i * n + idx];
+    cell_bounce(fr, out, uwx[idx], uwy[idx], rho0);
+    for (int i = 0; i < 9; i++) f[i * n + idx] = out[i];
 }
 
 __global__ void k_bc_io(double *f, int nx, int ny, double u_in)
@@ -251,18 +248,34 @@ static void cpu_collide(double *f, const unsigned char *solid,
     }
 }
 
-static void cpu_stream_bb(const double *fsrc, double *fdst,
-                          const unsigned char *solid,
-                          const double *uwx, const double *uwy,
-                          int nx, int ny, double rho0)
+static void cpu_stream(const double *fsrc, double *fdst, int nx, int ny)
 {
     long n = (long)nx * ny;
     for (int y = 0; y < ny; y++)
         for (int x = 0; x < nx; x++) {
             long idx = (long)y * nx + x;
-            cell_stream_bb(fsrc, fdst, idx, x, y, nx, ny, n,
-                           solid, uwx, uwy, rho0);
+            for (int i = 0; i < 9; i++) {
+                int xs = x - c_cx[i];
+                int ys = y - c_cy[i];
+                if (xs < 0) xs += nx; else if (xs >= nx) xs -= nx;
+                if (ys < 0) ys += ny; else if (ys >= ny) ys -= ny;
+                fdst[i * n + idx] = fsrc[i * n + (long)ys * nx + xs];
+            }
         }
+}
+
+static void cpu_bounce(double *f, const unsigned char *solid,
+                       const double *uwx, const double *uwy,
+                       int nx, int ny, double rho0)
+{
+    long n = (long)nx * ny;
+    for (long idx = 0; idx < n; idx++) {
+        if (!solid[idx]) continue;
+        double fr[9], out[9];
+        for (int i = 0; i < 9; i++) fr[i] = f[i * n + idx];
+        cell_bounce(fr, out, uwx[idx], uwy[idx], rho0);
+        for (int i = 0; i < 9; i++) f[i * n + idx] = out[i];
+    }
 }
 
 static void cpu_bc_io(double *f, int nx, int ny, double u_in)
@@ -485,9 +498,10 @@ int main(int argc, char **argv)
     for (int s = 0; s < p.nsteps; s++) {
         k_collide<<<grid, block>>>(d_f, d_solid, p.nx, p.ny,
                                    inv_tau, pref, p.gx, p.gy);
-        k_stream_bb<<<grid, block>>>(d_f, d_tmp, d_solid, d_uwx, d_uwy,
-                                     p.nx, p.ny, p.rho0);
+        k_stream<<<grid, block>>>(d_f, d_tmp, p.nx, p.ny);
         double *swap = d_f; d_f = d_tmp; d_tmp = swap;
+        k_bounce<<<grid, block>>>(d_f, d_solid, d_uwx, d_uwy,
+                                  p.nx, p.ny, p.rho0);
         if (p.bc_x == 1)
             k_bc_io<<<(p.ny + 127) / 128, 128>>>(d_f, p.nx, p.ny, p.u_in);
 
@@ -525,9 +539,9 @@ int main(int argc, char **argv)
     double *h_tmp = (double *)malloc(fbytes);
     for (int s = 0; s < p.nsteps; s++) {
         cpu_collide(h_f, h_solid, p.nx, p.ny, inv_tau, pref, p.gx, p.gy);
-        cpu_stream_bb(h_f, h_tmp, h_solid, h_uwx, h_uwy,
-                      p.nx, p.ny, p.rho0);
+        cpu_stream(h_f, h_tmp, p.nx, p.ny);
         double *swap = h_f; h_f = h_tmp; h_tmp = swap;
+        cpu_bounce(h_f, h_solid, h_uwx, h_uwy, p.nx, p.ny, p.rho0);
         if (p.bc_x == 1)
             cpu_bc_io(h_f, p.nx, p.ny, p.u_in);
 

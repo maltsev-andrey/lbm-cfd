@@ -1,0 +1,110 @@
+==PROF== Connected to process 78154 (/nfs/shared/projects/lbm-cfd/repo/src/lbm_solver)
+==PROF== Profiling "k_collide": 0%....50%....100% - 19 passes
+==PROF== Profiling "k_stream_bb": 0%....50%....100% - 19 passes
+done steps=300 wall=0.852 mlups=1477.12 variant=split precision=fp64
+==PROF== Disconnected from process 78154
+[78154] lbm_solver@127.0.0.1
+  k_collide(double *, const unsigned char *, int, int, double, double, double, double) (64, 256, 1)x(32, 8, 1), Context 1, Stream 7, Device 0, CC 7.0
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ------------- ------------
+    Metric Name               Metric Unit Metric Value
+    ----------------------- ------------- ------------
+    DRAM Frequency          cycle/usecond       872.80
+    SM Frequency            cycle/nsecond         1.24
+    Elapsed Cycles                  cycle      953,583
+    Memory Throughput                   %        88.47
+    DRAM Throughput                     %        88.47
+    Duration                      usecond       767.39
+    L1/TEX Cache Throughput             %        31.28
+    L2 Cache Throughput                 %        32.77
+    SM Active Cycles                cycle   942,397.84
+    Compute (SM) Throughput             %        56.54
+    ----------------------- ------------- ------------
+
+    INF   The kernel is utilizing greater than 80.0% of the available compute or memory performance of the device. To   
+          further improve performance, work will likely need to be shifted from the most utilized to another unit.      
+          Start by analyzing DRAM in the Memory Workload Analysis section.                                              
+
+    Section: Memory Workload Analysis
+    ----------------- ------------ ------------
+    Metric Name        Metric Unit Metric Value
+    ----------------- ------------ ------------
+    Memory Throughput Gbyte/second       790.68
+    Mem Busy                     %        32.77
+    Max Bandwidth                %        88.47
+    L1/TEX Hit Rate              %        27.75
+    L2 Hit Rate                  %        50.00
+    Mem Pipes Busy               %         3.78
+    ----------------- ------------ ------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           32
+    Block Limit Registers                 block            2
+    Block Limit Shared Mem                block           32
+    Block Limit Warps                     block            8
+    Theoretical Active Warps per SM        warp           16
+    Theoretical Occupancy                     %           25
+    Achieved Occupancy                        %        22.38
+    Achieved Active Warps Per SM           warp        14.33
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 75%                                                                                       
+          The 4.00 theoretical warps per scheduler this kernel can issue according to its occupancy are below the       
+          hardware maximum of 16. This kernel's theoretical occupancy (25.0%) is limited by the number of required      
+          registers.                                                                                                    
+
+  k_stream_bb(const double *, double *, const unsigned char *, const double *, const double *, int, int, double) (64, 256, 1)x(32, 8, 1), Context 1, Stream 7, Device 0, CC 7.0
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ------------- ------------
+    Metric Name               Metric Unit Metric Value
+    ----------------------- ------------- ------------
+    DRAM Frequency          cycle/usecond       874.29
+    SM Frequency            cycle/nsecond         1.25
+    Elapsed Cycles                  cycle      959,448
+    Memory Throughput                   %        88.63
+    DRAM Throughput                     %        88.63
+    Duration                      usecond       767.62
+    L1/TEX Cache Throughput             %        34.16
+    L2 Cache Throughput                 %        34.66
+    SM Active Cycles                cycle   952,236.25
+    Compute (SM) Throughput             %        15.95
+    ----------------------- ------------- ------------
+
+    INF   The kernel is utilizing greater than 80.0% of the available compute or memory performance of the device. To   
+          further improve performance, work will likely need to be shifted from the most utilized to another unit.      
+          Start by analyzing DRAM in the Memory Workload Analysis section.                                              
+
+    Section: Memory Workload Analysis
+    ----------------- ------------ ------------
+    Metric Name        Metric Unit Metric Value
+    ----------------- ------------ ------------
+    Memory Throughput Gbyte/second       793.47
+    Mem Busy                     %        34.66
+    Max Bandwidth                %        88.63
+    L1/TEX Hit Rate              %         5.83
+    L2 Hit Rate                  %        54.68
+    Mem Pipes Busy               %         4.97
+    ----------------- ------------ ------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           32
+    Block Limit Registers                 block            6
+    Block Limit Shared Mem                block           32
+    Block Limit Warps                     block            8
+    Theoretical Active Warps per SM        warp           48
+    Theoretical Occupancy                     %           75
+    Achieved Occupancy                        %        65.85
+    Achieved Active Warps Per SM           warp        42.15
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 25%                                                                                       
+          The 12.00 theoretical warps per scheduler this kernel can issue according to its occupancy are below the      
+          hardware maximum of 16. This kernel's theoretical occupancy (75.0%) is limited by the number of required      
+          registers.                                                                                                    
+

@@ -137,6 +137,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", default="./lbm_solver",
                     help="solver binary to test")
+    ap.add_argument("--variant", choices=["split", "fused"],
+                    default="split", help="kernel variant to test")
+    ap.add_argument("--tol", type=float, default=0.0,
+                    help="max allowed |diff| (0 = bit-exact; use for "
+                         "fp32 builds, e.g. 1e-4)")
     ap.add_argument("--workdir", default="../runs/compare")
     args = ap.parse_args()
 
@@ -154,7 +159,7 @@ def main():
             shutil.rmtree(d)
         write_case(d, sim, nsteps)
 
-        res = subprocess.run([str(binary), str(d)],
+        res = subprocess.run([str(binary), str(d), args.variant],
                              capture_output=True, text=True)
         if res.returncode != 0:
             print(f"{name}: solver failed\n{res.stderr}")
@@ -166,12 +171,15 @@ def main():
                             dtype=np.float64).reshape(sim.f.shape)
         sim.run(nsteps)
         diff = np.abs(sim.f - f_bin).max()
-        ok = diff == 0.0
+        ok = diff == 0.0 if args.tol == 0.0 else diff <= args.tol
         all_ok = all_ok and ok
         print(f"{name}: {nsteps} steps, max|diff|={diff:.3e} "
               f"[{solver_line}] ... {'PASS' if ok else 'FAIL'}")
 
-    print("bit-identity:", "CONFIRMED" if all_ok else "BROKEN")
+    label = ("bit-identity" if args.tol == 0.0
+             else f"tolerance {args.tol:g}")
+    print(f"{label} ({args.variant}):",
+          "CONFIRMED" if all_ok else "BROKEN")
     sys.exit(0 if all_ok else 1)
 
 

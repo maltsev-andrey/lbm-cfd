@@ -7,8 +7,7 @@ frames_png/
 *.csv
 
 # binaries
-src/lbm_solver
-src/lbm_solver_cpu
+src/lbm_solver*
 
 # python
 __pycache__/

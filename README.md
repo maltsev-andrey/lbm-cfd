@@ -5,7 +5,7 @@
 ![CUDA](https://img.shields.io/badge/CUDA-12.4-76B900?logo=nvidia)
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![Precision](https://img.shields.io/badge/fp64-bit--identical_GPU%2FCPU-blue)
-![Performance](https://img.shields.io/badge/Tesla_V100-2.6_GLUPS_fp64-orange)
+![Performance](https://img.shields.io/badge/Tesla_V100-9.25_GLUPS_fp32-orange)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ![Karman vortex street](docs/figures/vortex_vorticity.gif)
@@ -20,7 +20,8 @@
 | **Ghia 1982 benchmark** | lid-driven cavity at Re 100/400/1000: centerline profiles within **0.9%** of the canonical tables (tolerance 3%) |
 | **Strouhal validation** | cylinder at Re = 100: **St = 0.172** vs 0.165 unbounded reference (Fey et al. 1998), grid-consistent at D = 16 and D = 40 |
 | **Verified order of convergence** | second order in the bulk (Taylor-Green p = 2.00) and on straight walls (Poiseuille p = 2.00), with the cavity's observed p ~ 1 traced to the benchmark's corner singularity by six controlled series — see the [verification report](docs/verification.md) |
-| **Performance** | **2.6 GLUPS** fp64 on a Tesla V100 (~87% of theoretical memory bandwidth) with a fused two-kernel scheme — optimization chapter in progress |
+| **Performance** | **9.25 GLUPS** fp32 / 3.13 GLUPS fp64 on a Tesla V100, both at their byte-model rooflines closed quantitatively with Nsight Compute — see the [performance report](docs/performance.md) |
+| **Power study** | measured knee at 150 W (fp64) / 200 W (fp32): the factory 250 W limit buys nothing for this memory-bound workload; energy optimum 18.9 J per Gcell-update |
 | **One source, two builds** | `solver.cu` compiles with nvcc (GPU) and g++ (serial CPU) from the same cell functions, so the port logic is verifiable without a GPU |
 | **Found a 1982 misprint** | the solver independently confirms the documented outlier in Ghia's Table II (Re 400, x = 0.9063) |
 
@@ -123,21 +124,22 @@ same source, then on the V100.
 
 ## Performance
 
-| Implementation | Hardware | MLUPS (fp64) |
+| Implementation | Hardware | MLUPS |
 |---|---|---|
-| NumPy reference | 1 CPU core | ~3 |
-| Serial C++ (same source as CUDA) | 1 CPU core | ~19 |
-| CUDA, fused collide + stream/BB (2 kernels) | Tesla V100 16GB | **2078 / 2526 / 2651** at D = 20/40/80 |
+| NumPy reference (fp64) | 1 CPU core | ~3 |
+| Serial C++ (same source as CUDA, fp64) | 1 CPU core | ~19 |
+| CUDA fp64, split 2-kernel (contract config) | Tesla V100 16GB | 2712 (87% roofline) |
+| CUDA fp64, fused + maxrregcount=85 | Tesla V100 16GB | 3130 |
+| CUDA fp32, fused (throughput config) | Tesla V100 16GB | **9254** (84% roofline) |
 
-2.65 GLUPS corresponds to ~87% of the V100's theoretical memory
-bandwidth at ~290 bytes per cell-update — the two-kernel fp64 scheme is
-close to bandwidth-saturated, and the MLUPS growth with grid size is
-the usual saturation curve. (An earlier figure of 962 MLUPS quoted
-during development was end-to-end wall time including ~30 s of video
-frame writes to network storage; compute-only throughput is reported
-here.) A dedicated benchmark chapter (full kernel fusion, fp32,
-P100 vs V100, Nsight profiling, energy) is the next milestone — see
-[Roadmap](#roadmap).
+Both kernel variants (split and the single-pass push-fused kernel) stay
+inside the bit-identity contract; the fp32 build is verified against
+the fp64 reference by tolerance (max 4.6e-5 over the suite). The full
+story — exact byte-model validation (290 B/cell measured to 0.03%),
+the Nsight diagnosis of why fp64 fusion underdelivers (occupancy +
+store sector splits), the tested register-cap fix, and a 125–250 W
+power-limit study with energy-per-update curves — is in
+[docs/performance.md](docs/performance.md).
 
 ## Reproducing the results
 
@@ -186,8 +188,9 @@ runs/       (gitignored) run directories, frames, binaries
 - [x] Scientific verification report: order-of-convergence studies with
       controlled error sources, St bias budget —
       [docs/verification.md](docs/verification.md)
-- [ ] Benchmark chapter: full kernel fusion, fp32 build, P100 vs V100,
-      Nsight profiling, energy efficiency
+- [x] GPU performance report: fused kernel, fp32 build, Nsight roofline
+      closure, power-limit and energy study —
+      [docs/performance.md](docs/performance.md) (P100 section pending)
 - [ ] D3Q19 extension: 3D lid-driven cavity validation
 - [ ] v1.0 release
 
